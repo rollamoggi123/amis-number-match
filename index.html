@@ -48,6 +48,24 @@ h3{text-align:center;font-size:15px;margin:0 0 6px}
 [hidden]{display:none!important}
 @media(max-height:750px){main{padding:8px 10px 22px}nav{margin:8px 0}.choices{gap:6px}.choices button{height:clamp(46px,7.3vh,57px)}}
 @media(max-width:355px){.choices button{font-size:18px}.cols{gap:6px}#game .row{font-size:14px}nav button{font-size:14px}}
+
+#meter{display:flex;gap:4px;margin:10px 0 16px}
+#meter span{height:7px;flex:1;border-radius:7px;background:#dfd4bb}
+#meter .now{background:#c8821b}
+#meter .yes{background:#227868}
+#task{text-align:center;font-size:18px;margin:0 0 8px}
+#words button{display:grid;place-content:center;gap:5px;border:2px solid #bf984d;min-height:clamp(92px,17vh,150px);color:#104d43;font-size:clamp(32px,8vw,54px);background:#fffdf7}
+#words button:after{content:'▶  聽發音';font:700 15px system-ui;color:#7f4a18}
+body.silent #words button:after{content:'聲音已關閉'}
+#prompt{text-align:center;font-size:16px;min-height:1.6em;margin:12px 0}
+#nums{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#nums button{display:flex;align-items:center;justify-content:center;gap:4px;min-height:clamp(80px,13vh,112px);font-size:clamp(18px,5vw,30px);font-variant-numeric:tabular-nums}
+#nums button.wrong{background:#fae1de;border:2px dashed #ad584b;color:#8e2931;-webkit-text-fill-color:#8e2931}
+#nums button:disabled:before,#words button:disabled:before{content:none}
+#nums button:disabled:not(.hit,.wrong){background:#f3eddf;border-color:#e3d8bd;color:#827968;-webkit-text-fill-color:#827968}
+#words button.hit,#nums button.hit{background:#ccedcf;border-color:#278355;color:#15543c;-webkit-text-fill-color:#15543c}
+.rod{width:clamp(12px,3.2vw,20px);height:60px;background:repeating-linear-gradient(to bottom,#26796d 0 5px,#fff7db 5px 6px);box-shadow:0 0 0 1px #0c4d40}
+@media(max-width:365px){#nums button{font-size:16px}#prompt{font-size:14px}#setup{padding:12px}#intro{font-size:20px}}
 </style>
 </head>
 <body>
@@ -58,17 +76,17 @@ h3{text-align:center;font-size:15px;margin:0 0 6px}
 </nav>
 <form id="setup">
 <h2 id="intro"></h2>
-<p>點阿美語卡聽發音，再點對應的數字。選錯了可以再試一次。</p>
-<p class="note">滿分 100 分，依配對完成比例計分，每錯一次扣 5 分。按開始後倒數，時間到就結算。</p><div id="identity"><label for="seat">座號或代號</label>
+<p><span id="scope"></span>。每次出一組，點阿美語卡聽發音，再選出相配的卡片。</p>
+<p class="note">每配對成功一組得 10 分，每錯一次扣 5 分，最低 0 分。按開始後倒數，時間到就結算。</p><div id="identity"><label for="seat">座號或代號</label>
 <input id="seat" autocomplete="off" maxlength="12" autocapitalize="characters" placeholder="例如 05 或 A05" aria-describedby="policy" enterkeyhint="go">
 <p class="note" id="policy">限英文字母、數字、短橫線或底線。請勿填真實姓名。完成或時間到就自動交卷。老師收到代號、關卡、用時、答對組數、答錯次數和分數。排名以本機同代號當日同關最佳成績計算，同分用時短者優先。</p></div>
-<details class="note"><summary>發音來源</summary>數詞沿用課堂錄音，取自族語 E 樂園馬蘭阿美語學習詞表。300、2,000、3,000 由詞表片段組合。一萬沿用老師確認的 ʼofad 片段，出自 FHL 阿美語版《啟示錄》14:1。</details><p id="issue" role="alert"></p>
+<details class="note"><summary>發音來源</summary>數詞沿用課堂錄音，取自族語 E 樂園馬蘭阿美語學習詞表。300～900 的整百與 2,000～9,000 的整千由詞表片段組合。一萬沿用老師確認的 ʼofad 片段，出自 FHL 阿美語版《啟示錄》14:1。</details><p id="issue" role="alert"></p>
 <button class="primary" id="start">開始配對</button>
 </form>
 <section hidden id="game">
 <div class="row"><b id="progress"></b><span id="errors"></span><span id="time"></span></div>
-<p id="prompt" role="status"></p>
-<div class="cols"><div><h3>阿美語</h3><div class="choices" lang="ami" id="words"></div></div><div><h3>數字</h3><div class="choices" id="nums"></div></div></div>
+<div id="meter" aria-hidden="true"></div><h3 id="task"></h3><div class="choices" lang="ami" id="words"></div>
+<p id="prompt" role="status"></p><div class="choices" id="nums"></div>
 <p id="audioNote" class="note" role="status"></p><div id="seatLine" class="row"><span id="who"></span><button id="change">重新開始</button></div>
 </section>
 <section id="result" hidden>
@@ -143,7 +161,7 @@ function speak(n){
  try{a.currentTime=0;a.play().catch(()=>end(true))}catch{end(true)}
 }
 $('sound').onclick=()=>{
- soundOn=!soundOn;
+ soundOn=!soundOn;document.body.classList.toggle('silent',!soundOn);
  $('sound').textContent=soundOn?'聲音 開':'聲音 關';
  $('sound').setAttribute('aria-pressed',String(soundOn));
  if(!soundOn)soundOff();else readyAudio();
@@ -161,7 +179,7 @@ const room=/^[a-f0-9]{32}$/.test(key)?key:'';
 const tabs=Array.from(document.querySelectorAll('nav button'));
 let level=Number(hash.get('l'))-1;
 if(!levels[level])level=0;
-let seat='',left,right,correct,errors,start,timer,pending=null,sending=false;
+let seat='',correct,errors,start,timer,pending=null,sending=false;
 const savedKey='malan.pending.'+room;
 $('mode').textContent=room?'班級評量':'自主練習';
 $('identity').hidden=!room;
@@ -180,8 +198,8 @@ function leave(){
  return $('game').hidden||!start||confirm('離開後會重新計時，要換關或重來嗎？');
 }
 function open(i){
- clearInterval(timer);start=0;level=i;soundOff();
- $('intro').textContent='第 '+(level+1)+' 關　'+labels[level]+' · '+levels[level].length+' 組 · '+limit()+' 秒';
+ clearInterval(timer);clearTimeout(waitNext);start=0;level=i;soundOff();$('scope').textContent=levelNotes[level];
+ $('intro').textContent='第 '+(level+1)+' 關　'+labels[level]+' · '+COUNT+' 組 · '+limit()+' 秒';
  $('issue').textContent='';
  if(!room)$('issue').textContent='練習成績不會送出。要繳交評量，請掃老師簡報上的學生 QR Code。';
  page('setup');
@@ -193,28 +211,79 @@ function shuffle(list){
  return arr;
 }
 function clock(sec){return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')}
+const COUNT=10;
+const units=['','', 'tosa','tolo','sepat','lima','enem','pito','falo','siwa'];
+for(let i=4;i<=9;i++){
+ levels[2].push([units[i]+" so'ot",i*100]);
+ levels[3].push([units[i]+' lefot',i*1000]);
+}
+const legacyCounts=[3,7,4,4];
+const levelNotes=['10、20、30，搭配十棒、幾個十和加法','40 到 100，數字與幾個十','從 100 到 1,000，每次增加 100','從 1,000 到 10,000，每次增加 1,000'];
+function questions(i){
+ const terms=levels[i],list=[];
+ function batch(kind,set=terms){
+  const next=shuffle(set);
+  if(next.length>1&&list.length&&list[list.length-1].num===next[0][1])next.push(next.shift());
+  for(const [term,num] of next)list.push({term,num,kind});
+ }
+ batch('number');
+ if(i===0){
+  batch('rods');batch('tens');
+  const last=list[list.length-1].num;
+  batch('sum',[shuffle(terms.filter(x=>x[1]!==last))[0]]);
+ }else if(i===1)batch('tens',shuffle(terms).slice(0,3));
+ return list;
+}
+function labelFor(n,kind){
+ if(kind==='sum')return ({10:'5 ＋ 5',20:'10 ＋ 10',30:'20 ＋ 10'})[n];
+ if(kind==='tens')return n/10+' 個十';
+ if(kind==='rods')return n/10+' 根十棒';
+ return n.toLocaleString('en-US');
+}
+let deck=[],waitNext;
 function update(msg,bad=false){
- $('progress').textContent='配對 '+correct+' / '+levels[level].length;
+ $('progress').textContent='已配對 '+correct+' / '+COUNT;
  $('errors').textContent='答錯 '+errors+' 次';
  $('prompt').textContent=msg;$('prompt').classList.toggle('error',bad);
+ Array.from($('meter').children).forEach((b,i)=>b.className=i<correct?'yes':i===correct?'now':'');
 }
-function select(b,word){
- if(b.disabled)return;
+function drawPair(){
  if(!start||expired())return;
- if(word)speak(b.dataset.num);
- const prev=word?left:right;
- if(prev)prev.setAttribute('aria-pressed','false');
- if(word)left=b;else right=b;
- b.setAttribute('aria-pressed','true');
- if(!left||!right){update(word?'再點對應的數字':'再點對應的阿美語');return}
- const a=left,n=right;left=right=null;
- [a,n].forEach(el=>el.setAttribute('aria-pressed','false'));
- if(a.dataset.num!==n.dataset.num){errors++;update('再試一次，看看是哪個數字。',true);return}
- a.disabled=n.disabled=true;correct++;
- update('配對成功！ '+a.textContent+' ＝ '+n.textContent);
- if(correct===levels[level].length)finish();else cue([523,659]);
+ const {term,num,kind}=deck[correct];
+ $('task').textContent='第 '+(correct+1)+' 題 · '+({number:'配數字',rods:'數十棒，每根代表 10',tens:'配幾個十',sum:'配加法算式'})[kind];
+ const card=document.createElement('button');
+ card.dataset.num=num;card.textContent=term;
+ card.setAttribute('aria-label',term+'，點讀');
+ card.onclick=()=>{if(start&&!expired())speak(num)};
+ $('words').replaceChildren(card);
+ $('nums').replaceChildren();
+ const others=shuffle(levels[level].map(x=>x[1]).filter(n=>n!==num)).slice(0,2);
+ for(const n of shuffle([num,...others])){
+  const b=document.createElement('button');b.dataset.num=n;
+  b.textContent=labelFor(n,kind);
+  if(kind==='rods'){
+   b.textContent='';b.setAttribute('aria-label',labelFor(n,kind));
+   for(let i=0;i<n/10;i++){
+    const rod=document.createElement('span');rod.className='rod';b.append(rod);
+   }
+  }
+  b.onclick=()=>{
+   if(!start||b.disabled||expired()||deck[correct]?.num!==num)return;
+   if(n!==num){
+    b.disabled=true;b.classList.add('wrong');errors++;update('再試一次，點數詞可以重聽。',true);return;
+   }
+   b.classList.add('hit');card.classList.add('hit');
+   for(const btn of $('nums').children)btn.disabled=true;
+   card.disabled=true;correct++;
+   update('✓ '+term+' ＝ '+num.toLocaleString('en-US'));
+   if(correct===COUNT){finish();return}
+   cue([523,659]);waitNext=setTimeout(drawPair,550);
+  };
+  $('nums').append(b);
+ }
+ update('點數詞聽發音，選出相配的卡片。');
 }
-const limit=()=>levels[level].length*12;
+const limit=()=>COUNT*12;
 function expired(){
  if(!start)return true;
  const left=Math.max(0,limit()-Math.floor((Date.now()-start)/1000));
@@ -228,18 +297,10 @@ document.addEventListener('visibilitychange',()=>{if(start)expired()});
 function begin(){
  clearInterval(timer);correct=errors=start=0;warning=false;
  readyAudio();if(soundOn)levels[level].forEach(x=>recording(x[1]));
- $('audioNote').textContent='';left=right=null;
- $('time').textContent='0:00';$('who').textContent=room?'代號 '+seat:'自主練習';
- const words=shuffle(levels[level]),nums=shuffle(levels[level]);
- if(nums.every((v,i)=>v===words[i]))nums.push(nums.shift());
- [words,nums].forEach((arr,i)=>{
-  const box=i?$('nums'):$('words');box.textContent='';
-  arr.forEach(([term,num])=>{
-   const b=document.createElement('button');b.textContent=i?num.toLocaleString('en-US'):term;
-   b.dataset.num=num;b.setAttribute('aria-pressed','false');b.onclick=()=>select(b,!i);box.appendChild(b);
-  });
- });
- update('點一個數詞，再點數字。');page('game');start=Date.now();expired();timer=setInterval(expired,180);
+ $('audioNote').textContent='';clearTimeout(waitNext);
+ $('meter').replaceChildren(...Array.from({length:COUNT},()=>document.createElement('span')));
+ $('who').textContent=room?'代號 '+seat:'自主練習';
+ deck=questions(level);page('game');start=Date.now();drawPair();timer=setInterval(expired,180);
 }
 $('setup').onsubmit=e=>{
  e.preventDefault();seat=$('seat').value.trim().normalize('NFKC').toUpperCase();
@@ -251,18 +312,19 @@ function token(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=
 function finish(){
  clearInterval(timer);
  if(!start)return;
- const points=Math.max(0,Math.round(correct*100/levels[level].length)-errors*5);
- const a={id:token(),seat,level:level+1,seconds:Math.min(limit(),Math.max(1,Math.round((Date.now()-start)/1000))),errors,correct,points,day:day(),player:room?playerId():''};
+ const points=Math.max(0,Math.round(correct*100/COUNT)-errors*5);
+ clearTimeout(waitNext);
+ const a={total:COUNT,id:token(),seat,level:level+1,seconds:Math.min(limit(),Math.max(1,Math.round((Date.now()-start)/1000))),errors,correct,points,day:day(),player:room?playerId():''};
  start=0;
  if(room){pending=a;try{sessionStorage.setItem(savedKey,JSON.stringify(a))}catch{}}
  result(a);cue([523,659,784]);
  if(room)send();
 }
 function result(a){
- level=a.level-1;seat=a.seat;$('seat').value=seat;
+ level=a.level-1;const total=a.total||legacyCounts[level];seat=a.seat;$('seat').value=seat;
  latest=null;$('rank').textContent='';$('refresh').hidden=true;
- $('done').textContent=(a.correct===levels[level].length?'完成！':'時間到！')+' '+a.points+' 分';
- $('score').textContent='第 '+a.level+' 關 · '+a.correct+'/'+levels[level].length+' 組 · 答錯 '+a.errors+' 次 · '+clock(a.seconds);
+ $('done').textContent=(a.correct===total?'完成！':'時間到！')+' '+a.points+' 分';
+ $('score').textContent='第 '+a.level+' 關 · '+a.correct+'/'+total+' 組 · 答錯 '+a.errors+' 次 · '+clock(a.seconds);
  $('backup').hidden=!room;$('send').hidden=true;
  $('status').classList.remove('error');
  $('status').textContent=room?'準備送出成績…':'自主練習完成，成績未送出。';
@@ -297,11 +359,11 @@ async function request(url,opts={}){
  }finally{clearTimeout(t)}
 }
 const publicRow=a=>({level:a.level,seconds:a.seconds,points:a.points,player:a.player});
-const rankPath=a=>base+'/days/'+a.day+'/ranks';
+const rankPath=a=>base+'/days/'+a.day+(a.total===COUNT?'/ranks10':'/ranks');
 async function submit(a){
  const name=url=>url.slice(url.indexOf('projects/'));
  const body={writes:[
- {update:{name:name(base+'/attempts/'+a.id),fields:fields({...publicRow(a),seat:a.seat,errors:a.errors,correct:a.correct,day:a.day})},currentDocument:{exists:false},updateTransforms:[{fieldPath:'received',setToServerValue:'REQUEST_TIME'}]},
+ {update:{name:name(base+'/attempts/'+a.id),fields:fields({...publicRow(a),seat:a.seat,errors:a.errors,correct:a.correct,day:a.day,...(a.total?{total:a.total}:{})})},currentDocument:{exists:false},updateTransforms:[{fieldPath:'received',setToServerValue:'REQUEST_TIME'}]},
  {update:{name:name(rankPath(a)+'/'+a.id),fields:fields(publicRow(a))},currentDocument:{exists:false}}]};
  try{await request(db+':commit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}
  catch(error){
