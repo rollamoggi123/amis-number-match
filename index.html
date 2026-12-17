@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://firestore.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src 'self'; connect-src https://firestore.googleapis.com; base-uri 'none'; form-action 'none'">
 <title>菜園數一數｜馬蘭阿美語數字配對</title>
 <style>
 *{box-sizing:border-box}
@@ -22,7 +22,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #0076bd;outline-offse
 button.primary,button[aria-current=true]{background:var(--pine);color:#fff}
 nav{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:14px 0}
 nav button{padding:4px 1px;font-size:15px}
-nav span{display:block;font-size:12px;font-weight:500}
+@media(max-width:405px){header small{font-size:11px}#mode,#sound{font-size:13px;padding:5px}#sound{min-height:44px}}nav span{display:block;font-size:12px;font-weight:500}
 #setup,#result{border:1px solid #ded3ba;border-radius:20px;background:#fffdf7;padding:20px 16px;margin-top:15px}
 h2{font-size:23px}p{margin:8px 0}
 label{font-weight:bold;display:block;margin:12px 0 6px}
@@ -52,24 +52,24 @@ h3{text-align:center;font-size:15px;margin:0 0 6px}
 </head>
 <body>
 <main>
-<header><div><small>菜園數一數 · 馬蘭阿美語</small><h1>數字配對</h1></div><b id="mode"></b></header>
+<header><div><small>菜園數一數 · 馬蘭阿美語</small><h1>數字配對</h1></div><div class="row"><b id="mode"></b><button type="button" id="sound" aria-pressed="true">聲音 開</button></div></header>
 <nav aria-label="選關">
 <button>第 1 關<span>10–30</span></button><button>第 2 關<span>40–100</span></button><button>第 3 關<span>整百</span></button><button>第 4 關<span>千與萬</span></button>
 </nav>
 <form id="setup">
 <h2 id="intro"></h2>
-<p>點一個阿美語數詞，再點它代表的數字。選錯了可以再試一次。</p>
+<p>點阿美語卡聽發音，再點對應的數字。選錯了可以再試一次。</p>
 <p class="note">滿分 100 分，依配對完成比例計分，每錯一次扣 5 分。按開始後倒數，時間到就結算。</p><div id="identity"><label for="seat">座號或代號</label>
 <input id="seat" autocomplete="off" maxlength="12" autocapitalize="characters" placeholder="例如 05 或 A05" aria-describedby="policy" enterkeyhint="go">
 <p class="note" id="policy">限英文字母、數字、短橫線或底線。請勿填真實姓名。完成或時間到就自動交卷。老師收到代號、關卡、用時、答對組數、答錯次數和分數。排名以本機同代號當日同關最佳成績計算，同分用時短者優先。</p></div>
-<p id="issue" role="alert"></p>
+<details class="note"><summary>發音來源</summary>數詞沿用課堂錄音，取自族語 E 樂園馬蘭阿美語學習詞表。300、2,000、3,000 由詞表片段組合。一萬沿用老師確認的 ʼofad 片段，出自 FHL 阿美語版《啟示錄》14:1。</details><p id="issue" role="alert"></p>
 <button class="primary" id="start">開始配對</button>
 </form>
 <section hidden id="game">
 <div class="row"><b id="progress"></b><span id="errors"></span><span id="time"></span></div>
 <p id="prompt" role="status"></p>
 <div class="cols"><div><h3>阿美語</h3><div class="choices" lang="ami" id="words"></div></div><div><h3>數字</h3><div class="choices" id="nums"></div></div></div>
-<div id="seatLine" class="row"><span id="who"></span><button id="change">重新開始</button></div>
+<p id="audioNote" class="note" role="status"></p><div id="seatLine" class="row"><span id="who"></span><button id="change">重新開始</button></div>
 </section>
 <section id="result" hidden>
 <h2 tabindex="-1" id="done"></h2>
@@ -84,11 +84,64 @@ h3{text-align:center;font-size:15px;margin:0 0 6px}
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
+let ctx,soundOn=true,active=null,bell=null,signal=0,warning=false;
+const audio=new Map();
+function readyAudio(){
+ if(!soundOn)return;
+ try{
+  if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();
+  if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+ }catch{}
+}
+function soundOff(){
+ signal++;bell=null;
+ if(active){active.pause();active=null}
+ if(ctx&&ctx.state==='running')ctx.suspend().catch(()=>{});
+}
+function cue(notes){
+ if(!ctx||!soundOn)return;
+ if(active){bell=notes;return}
+ try{
+  notes.forEach((f,i)=>{
+   const t=ctx.currentTime+i*.13,o=ctx.createOscillator(),g=ctx.createGain();
+   o.frequency.value=f;g.gain.setValueAtTime(.001,t);
+   g.gain.exponentialRampToValueAtTime(.065,t+.015);g.gain.exponentialRampToValueAtTime(.001,t+.115);
+   o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+.12);
+  });
+ }catch{}
+}
+function recording(n){
+ n=Number(n);
+ if(!audio.has(n)){const a=new Audio();a.preload='auto';a.src='audio/'+n+'.wav';audio.set(n,a)}
+ return audio.get(n);
+}
+function speak(n){
+ if(!soundOn)return;
+ const current=++signal;
+ readyAudio();bell=null;
+ if(active)active.pause();
+ const a=recording(n);active=a;
+ function end(failed){
+  if(current!==signal)return;
+  active=null;
+  if(failed)$('audioNote').textContent='音檔暫時無法播放，仍可點選文字作答。';
+  if(bell){const b=bell;bell=null;cue(b)}
+ }
+ a.onended=()=>end(false);a.onerror=()=>end(true);
+ try{a.currentTime=0;a.play().catch(()=>end(true))}catch{end(true)}
+}
+$('sound').onclick=()=>{
+ soundOn=!soundOn;
+ $('sound').textContent=soundOn?'聲音 開':'聲音 關';
+ $('sound').setAttribute('aria-pressed',String(soundOn));
+ if(!soundOn)soundOff();else readyAudio();
+};
+
 const levels=[
  [['mo^tep',10],["tosa polo'",20],["tolo polo'",30]],
  [["sepat polo'",40],["lima polo'",50],["enem polo'",60],["pito polo'",70],["falo polo'",80],["siwa polo'",90],["somo'ot",100]],
  [["somo'ot",100],["tosa so'ot",200],["tolo so'ot",300],['molefot',1000]],
- [['molefot',1000],['tosa lefot',2000],['tolo lefot',3000],["cecay a 'ofad",10000]]
+ [['molefot',1000],['tosa lefot',2000],['tolo lefot',3000],["'ofad",10000]]
 ];
 const labels=['整十暖身','整十','整百','千萬'];
 const hash=new URLSearchParams(location.hash.slice(1)),key=hash.get('c')||'';
@@ -115,7 +168,7 @@ function leave(){
  return $('game').hidden||!start||confirm('離開後會重新計時，要換關或重來嗎？');
 }
 function open(i){
- clearInterval(timer);level=i;
+ clearInterval(timer);start=0;level=i;soundOff();
  $('intro').textContent='第 '+(level+1)+' 關　'+labels[level]+' · '+levels[level].length+' 組 · '+limit()+' 秒';
  $('issue').textContent='';
  if(!room)$('issue').textContent='練習成績不會送出。要繳交評量，請掃老師簡報上的學生 QR Code。';
@@ -136,6 +189,7 @@ function update(msg,bad=false){
 function select(b,word){
  if(b.disabled)return;
  if(!start||expired())return;
+ if(word)speak(b.dataset.num);
  const prev=word?left:right;
  if(prev)prev.setAttribute('aria-pressed','false');
  if(word)left=b;else right=b;
@@ -146,7 +200,7 @@ function select(b,word){
  if(a.dataset.num!==n.dataset.num){errors++;update('再試一次，看看是哪個數字。',true);return}
  a.disabled=n.disabled=true;correct++;
  update('配對成功！ '+a.textContent+' ＝ '+n.textContent);
- if(correct===levels[level].length)finish();
+ if(correct===levels[level].length)finish();else cue([523,659]);
 }
 const limit=()=>levels[level].length*12;
 function expired(){
@@ -155,11 +209,14 @@ function expired(){
  $('time').textContent='剩 '+clock(left);
  $('time').classList.toggle('low',left<=10);
  if(!left){finish();return true}
+ if(left<=5&&!warning){warning=true;if(!active)cue([392,392])}
  return false;
 }
 document.addEventListener('visibilitychange',()=>{if(start)expired()});
 function begin(){
- clearInterval(timer);correct=errors=start=0;left=right=null;
+ clearInterval(timer);correct=errors=start=0;warning=false;
+ readyAudio();if(soundOn)levels[level].forEach(x=>recording(x[1]));
+ $('audioNote').textContent='';left=right=null;
  $('time').textContent='0:00';$('who').textContent=room?'代號 '+seat:'自主練習';
  const words=shuffle(levels[level]),nums=shuffle(levels[level]);
  if(nums.every((v,i)=>v===words[i]))nums.push(nums.shift());
@@ -186,7 +243,7 @@ function finish(){
  const a={id:token(),seat,level:level+1,seconds:Math.min(limit(),Math.max(1,Math.round((Date.now()-start)/1000))),errors,correct,points,day:day(),player:room?playerId():''};
  start=0;
  if(room){pending=a;try{sessionStorage.setItem(savedKey,JSON.stringify(a))}catch{}}
- result(a);
+ result(a);cue([523,659,784]);
  if(room)send();
 }
 function result(a){
