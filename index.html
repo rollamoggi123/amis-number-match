@@ -85,22 +85,34 @@ h3{text-align:center;font-size:15px;margin:0 0 6px}
 'use strict';
 const $=id=>document.getElementById(id);
 let ctx,soundOn=true,active=null,bell=null,signal=0,warning=false;
-const audio=new Map();
+const audio=new Map(),bells=new Map();
+function fallbackAudio(){
+ if(bells.size)return;
+ for(const k of ['ok','five','finish']){
+  const clip=new Audio('audio/'+k+'.wav');clip.preload='auto';bells.set(k,clip);
+ }
+}
+function pauseBells(){for(const clip of bells.values())clip.pause()}
 function readyAudio(){
  if(!soundOn)return;
  try{
-  if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();
+  if(!ctx&&!bells.size)ctx=new (window.AudioContext||window.webkitAudioContext)();
   if(ctx.state==='suspended')ctx.resume().catch(()=>{});
- }catch{}
+ }catch{fallbackAudio()}
 }
 function soundOff(){
- signal++;bell=null;
+ signal++;bell=null;pauseBells();
  if(active){active.pause();active=null}
  if(ctx&&ctx.state==='running')ctx.suspend().catch(()=>{});
 }
 function cue(notes){
- if(!ctx||!soundOn)return;
+ if(!soundOn)return;
  if(active){bell=notes;return}
+ if(!ctx){
+  fallbackAudio();pauseBells();
+  const clip=bells.get(notes.length===3?'finish':notes[0]===392?'five':'ok');
+  clip.currentTime=0;clip.play().catch(()=>{});return;
+ }
  try{
   notes.forEach((f,i)=>{
    const t=ctx.currentTime+i*.13,o=ctx.createOscillator(),g=ctx.createGain();
@@ -118,7 +130,7 @@ function recording(n){
 function speak(n){
  if(!soundOn)return;
  const current=++signal;
- readyAudio();bell=null;
+ readyAudio();bell=null;pauseBells();
  if(active)active.pause();
  const a=recording(n);active=a;
  function end(failed){
