@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://firestore.googleapis.com; base-uri 'none'; form-action 'none'">
+<title>菜園數一數｜馬蘭阿美語數字配對</title>
+<style>
+*{box-sizing:border-box}
+:root{--pine:#124e43;--berry:#9c3545;--sand:#f8f2e4;--ink:#173d34}
+body{margin:0;background:var(--sand);color:var(--ink);font:16px/1.45 system-ui,"Microsoft JhengHei",sans-serif;-webkit-text-size-adjust:100%}
+body:before{content:"";display:block;height:10px;background:linear-gradient(45deg,transparent 37%,#f3bc56 37% 63%,transparent 63%) 0 0/20px 10px,linear-gradient(-45deg,#145548 37%,#fff1d1 37% 63%,#983443 63%) 0 0/20px 10px}
+main{margin:auto;max-width:690px;padding:14px 14px calc(25px + env(safe-area-inset-bottom))}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+h1,h2,p{margin:0}h1{font-size:clamp(21px,5.6vw,30px);font-weight:900;letter-spacing:.03em}
+header small{display:block;font-size:13px;color:#576b56;letter-spacing:.1em}
+#mode{font-size:14px;padding:6px 10px;color:var(--pine);border:1px solid #acbca2;border-radius:20px}
+button,input{font:inherit;font-weight:700;min-height:46px;min-width:0;border:0;border-radius:12px}
+button{cursor:pointer;color:var(--pine);background:#efe3ca;touch-action:manipulation;padding:8px 12px}
+button:focus-visible,input:focus-visible{outline:3px solid #0076bd;outline-offset:2px}
+button.primary,button[aria-current=true]{background:var(--pine);color:#fff}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:14px 0}
+nav button{padding:4px 1px;font-size:15px}
+nav span{display:block;font-size:12px;font-weight:500}
+#setup,#result{border:1px solid #ded3ba;border-radius:20px;background:#fffdf7;padding:20px 16px;margin-top:15px}
+h2{font-size:23px}p{margin:8px 0}
+label{font-weight:bold;display:block;margin:12px 0 6px}
+input{width:100%;padding:8px;border:2px solid #8d9e8e;background:white;color:#173d34; font-size:19px}
+#start,#advance,#send{font-size:18px;width:100%;margin-top:13px}
+.note{font-size:14px;color:#5b6159}
+#game .row{font-size:15px;font-variant-numeric:tabular-nums}
+#prompt{color:#70432c;font-weight:700;min-height:24px;margin:6px 0}
+#prompt.error,#status.error,#issue{color:#9c3545}
+.cols{display:grid;grid-template-columns:1.25fr 1fr;gap:10px}
+h3{text-align:center;font-size:15px;margin:0 0 6px}
+.choices{display:grid;gap:8px}
+.choices button{background:#fffefa;box-shadow:0 3px 0 #dfd4bb;height:clamp(49px,8.5vh,78px);border:2px solid #dcccae;font:700 clamp(20px,5.6vw,34px)/1.05 Georgia,serif;padding:2px;overflow-wrap:anywhere}
+#nums button{color:var(--berry);font-family:system-ui,sans-serif;font-size:clamp(21px,6vw,34px)}
+.choices button[aria-pressed=true],#nums button[aria-pressed=true]{background:#ffdf94;border-color:#b6710f;color:#492f00}
+.choices button:disabled,#nums button:disabled{background:#d4ebd9;color:#175138;-webkit-text-fill-color:#175138;border-color:#97bca3;box-shadow:none;opacity:1}
+.choices button:disabled:before{content:'✓ ';font:700 15px system-ui}
+#seatLine{margin-top:13px;font-size:14px}
+#result{text-align:center}#time,#rank{font-weight:bold;color:#93384a}#rank{font-size:19px}#time.low{color:white;background:#a63142;border-radius:6px;padding:2px 6px}#result h2{font-size:28px}
+#status{font-weight:800}#score{font-size:19px;color:#82432a}
+#code{font:16px monospace;text-align:center}
+#codeRow{margin:6px 0}#copy{white-space:nowrap}
+[hidden]{display:none!important}
+@media(max-height:750px){main{padding:8px 10px 22px}nav{margin:8px 0}.choices{gap:6px}.choices button{height:clamp(46px,7.3vh,57px)}}
+@media(max-width:355px){.choices button{font-size:18px}.cols{gap:6px}#game .row{font-size:14px}nav button{font-size:14px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><small>菜園數一數 · 馬蘭阿美語</small><h1>數字配對</h1></div><b id="mode"></b></header>
+<nav aria-label="選關">
+<button>第 1 關<span>10–30</span></button><button>第 2 關<span>40–100</span></button><button>第 3 關<span>整百</span></button><button>第 4 關<span>千與萬</span></button>
+</nav>
+<form id="setup">
+<h2 id="intro"></h2>
+<p>點一個阿美語數詞，再點它代表的數字。選錯了可以再試一次。</p>
+<p class="note">滿分 100 分，依配對完成比例計分，每錯一次扣 5 分。按開始後倒數，時間到就結算。</p><div id="identity"><label for="seat">座號或代號</label>
+<input id="seat" autocomplete="off" maxlength="12" autocapitalize="characters" placeholder="例如 05 或 A05" aria-describedby="policy" enterkeyhint="go">
+<p class="note" id="policy">限英文字母、數字、短橫線或底線。請勿填真實姓名。完成或時間到就自動交卷。老師收到代號、關卡、用時、答對組數、答錯次數和分數。排名以本機同代號當日同關最佳成績計算，同分用時短者優先。</p></div>
+<p id="issue" role="alert"></p>
+<button class="primary" id="start">開始配對</button>
+</form>
+<section hidden id="game">
+<div class="row"><b id="progress"></b><span id="errors"></span><span id="time"></span></div>
+<p id="prompt" role="status"></p>
+<div class="cols"><div><h3>阿美語</h3><div class="choices" lang="ami" id="words"></div></div><div><h3>數字</h3><div class="choices" id="nums"></div></div></div>
+<div id="seatLine" class="row"><span id="who"></span><button id="change">重新開始</button></div>
+</section>
+<section id="result" hidden>
+<h2 tabindex="-1" id="done"></h2>
+<p id="score"></p><p role="status" id="status"></p>
+<button id="send" class="primary" hidden>重新送出</button>
+<p id="rank" aria-live="polite"></p><button id="refresh" hidden>更新排名</button><div id="backup"><div class="row" id="codeRow"><input readonly id="code" aria-label="成績碼"><button id="copy">複製成績碼</button></div>
+<p class="note" id="copyNote">老師也可以用成績碼核對。</p></div>
+<button id="advance" class="primary">下一關</button>
+<p><button id="again">再玩一次</button> <button id="switch">換人</button></p>
+</section>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const levels=[
+ [['mo^tep',10],["tosa polo'",20],["tolo polo'",30]],
+ [["sepat polo'",40],["lima polo'",50],["enem polo'",60],["pito polo'",70],["falo polo'",80],["siwa polo'",90],["somo'ot",100]],
+ [["somo'ot",100],["tosa so'ot",200],["tolo so'ot",300],['molefot',1000]],
+ [['molefot',1000],['tosa lefot',2000],['tolo lefot',3000],["cecay a 'ofad",10000]]
+];
+const labels=['整十暖身','整十','整百','千萬'];
+const hash=new URLSearchParams(location.hash.slice(1)),key=hash.get('c')||'';
+const room=/^[a-f0-9]{32}$/.test(key)?key:'';
+const tabs=Array.from(document.querySelectorAll('nav button'));
+let level=Number(hash.get('l'))-1;
+if(!levels[level])level=0;
+let seat='',left,right,correct,errors,start,timer,pending=null,sending=false;
+const savedKey='malan.pending.'+room;
+$('mode').textContent=room?'班級評量':'自主練習';
+$('identity').hidden=!room;
+if(!room)$('policy').textContent='';
+function page(id){
+ ['setup','game','result'].forEach(k=>$(k).hidden=k!==id);
+ tabs.forEach((b,i)=>b.setAttribute('aria-current',String(i===level)));
+ window.scrollTo(0,0);
+}
+function leave(){
+ if(sending)return false;
+ if(pending){
+  if(!confirm('成績尚未送達。確認已保留成績碼，放棄這次自動補交嗎？'))return false;
+  pending=null;try{sessionStorage.removeItem(savedKey)}catch{}
+ }
+ return $('game').hidden||!start||confirm('離開後會重新計時，要換關或重來嗎？');
+}
+function open(i){
+ clearInterval(timer);level=i;
+ $('intro').textContent='第 '+(level+1)+' 關　'+labels[level]+' · '+levels[level].length+' 組 · '+limit()+' 秒';
+ $('issue').textContent='';
+ if(!room)$('issue').textContent='練習成績不會送出。要繳交評量，請掃老師簡報上的學生 QR Code。';
+ page('setup');
+}
+tabs.forEach((b,i)=>b.onclick=()=>{if(i!==level&&leave())open(i)});
+function shuffle(list){
+ const arr=list.slice();
+ for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}
+ return arr;
+}
+function clock(sec){return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')}
+function update(msg,bad=false){
+ $('progress').textContent='配對 '+correct+' / '+levels[level].length;
+ $('errors').textContent='答錯 '+errors+' 次';
+ $('prompt').textContent=msg;$('prompt').classList.toggle('error',bad);
+}
+function select(b,word){
+ if(b.disabled)return;
+ if(!start||expired())return;
+ const prev=word?left:right;
+ if(prev)prev.setAttribute('aria-pressed','false');
+ if(word)left=b;else right=b;
+ b.setAttribute('aria-pressed','true');
+ if(!left||!right){update(word?'再點對應的數字':'再點對應的阿美語');return}
+ const a=left,n=right;left=right=null;
+ [a,n].forEach(el=>el.setAttribute('aria-pressed','false'));
+ if(a.dataset.num!==n.dataset.num){errors++;update('再試一次，看看是哪個數字。',true);return}
+ a.disabled=n.disabled=true;correct++;
+ update('配對成功！ '+a.textContent+' ＝ '+n.textContent);
+ if(correct===levels[level].length)finish();
+}
+const limit=()=>levels[level].length*12;
+function expired(){
+ if(!start)return true;
+ const left=Math.max(0,limit()-Math.floor((Date.now()-start)/1000));
+ $('time').textContent='剩 '+clock(left);
+ $('time').classList.toggle('low',left<=10);
+ if(!left){finish();return true}
+ return false;
+}
+document.addEventListener('visibilitychange',()=>{if(start)expired()});
+function begin(){
+ clearInterval(timer);correct=errors=start=0;left=right=null;
+ $('time').textContent='0:00';$('who').textContent=room?'代號 '+seat:'自主練習';
+ const words=shuffle(levels[level]),nums=shuffle(levels[level]);
+ if(nums.every((v,i)=>v===words[i]))nums.push(nums.shift());
+ [words,nums].forEach((arr,i)=>{
+  const box=i?$('nums'):$('words');box.textContent='';
+  arr.forEach(([term,num])=>{
+   const b=document.createElement('button');b.textContent=i?num.toLocaleString('en-US'):term;
+   b.dataset.num=num;b.setAttribute('aria-pressed','false');b.onclick=()=>select(b,!i);box.appendChild(b);
+  });
+ });
+ update('點一個數詞，再點數字。');page('game');start=Date.now();expired();timer=setInterval(expired,180);
+}
+$('setup').onsubmit=e=>{
+ e.preventDefault();seat=$('seat').value.trim().normalize('NFKC').toUpperCase();
+ if(room&&!/^[A-Za-z0-9_-]{1,12}$/.test(seat)){$('issue').textContent='請輸入座號或英文代號，例如 05。';$('seat').focus();return}
+ $('seat').blur();begin();
+};
+$('change').onclick=()=>{if(leave())open(level)};
+function token(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')}
+function finish(){
+ clearInterval(timer);
+ if(!start)return;
+ const points=Math.max(0,Math.round(correct*100/levels[level].length)-errors*5);
+ const a={id:token(),seat,level:level+1,seconds:Math.min(limit(),Math.max(1,Math.round((Date.now()-start)/1000))),errors,correct,points,day:day(),player:room?playerId():''};
+ start=0;
+ if(room){pending=a;try{sessionStorage.setItem(savedKey,JSON.stringify(a))}catch{}}
+ result(a);
+ if(room)send();
+}
+function result(a){
+ level=a.level-1;seat=a.seat;$('seat').value=seat;
+ latest=null;$('rank').textContent='';$('refresh').hidden=true;
+ $('done').textContent=(a.correct===levels[level].length?'完成！':'時間到！')+' '+a.points+' 分';
+ $('score').textContent='第 '+a.level+' 關 · '+a.correct+'/'+levels[level].length+' 組 · 答錯 '+a.errors+' 次 · '+clock(a.seconds);
+ $('backup').hidden=!room;$('send').hidden=true;
+ $('status').classList.remove('error');
+ $('status').textContent=room?'準備送出成績…':'自主練習完成，成績未送出。';
+ $('code').value=[seat,labels[level],a.seconds,a.errors,a.correct,a.points].join('|');
+ $('copyNote').textContent='老師也可以用成績碼核對。';
+ $('advance').textContent=level<3?'前往第 '+(level+2)+' 關':'回到第一關';
+ page('result');$('done').focus();
+}
+const db='https://firestore.googleapis.com/v1/projects/malan-pairs-4719/databases/(default)/documents',base=db+'/rooms/'+room;
+function day(){return new Date(Date.now()+28800000).toISOString().slice(0,10).replace(/-/g,'')}
+const players=new Map();
+function playerId(){
+ const id='pairs.'+room+day()+seat.toUpperCase();
+ if(!players.has(id)){
+  let p=token();
+  try{p=localStorage.getItem(id)||p;localStorage.setItem(id,p)}catch{}
+  players.set(id,p);
+ }
+ return players.get(id);
+}
+function fields(data){
+ const obj={};
+ for(const [k,v] of Object.entries(data))obj[k]=typeof v==='string'?{stringValue:v}:{integerValue:String(v)};
+ return obj;
+}
+async function request(url,opts={}){
+ const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),13000);
+ try{
+  const res=await fetch(url,{...opts,signal:ctl.signal,cache:'no-store'});
+  if(!res.ok)throw new Error('HTTP '+res.status);
+  return await res.json();
+ }finally{clearTimeout(t)}
+}
+const publicRow=a=>({level:a.level,seconds:a.seconds,points:a.points,player:a.player});
+const rankPath=a=>base+'/days/'+a.day+'/ranks';
+async function submit(a){
+ const name=url=>url.slice(url.indexOf('projects/'));
+ const body={writes:[
+ {update:{name:name(base+'/attempts/'+a.id),fields:fields({...publicRow(a),seat:a.seat,errors:a.errors,correct:a.correct,day:a.day})},currentDocument:{exists:false},updateTransforms:[{fieldPath:'received',setToServerValue:'REQUEST_TIME'}]},
+ {update:{name:name(rankPath(a)+'/'+a.id),fields:fields(publicRow(a))},currentDocument:{exists:false}}]};
+ try{await request(db+':commit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}
+ catch(error){
+  const receipt=await request(rankPath(a)+'/'+a.id);
+  if(receipt.fields?.player?.stringValue!==a.player)throw error;
+ }
+}
+let latest;
+async function rank(a){
+ $('refresh').hidden=false;
+ $('rank').textContent='正在計算同關排名…';
+ try{
+  const best=new Map();
+  const cmp=(x,y)=>y.points-x.points||x.seconds-y.seconds;
+  let cursor='';
+  do{
+   const data=await request(rankPath(a)+'?pageSize=500'+(cursor?'&pageToken='+encodeURIComponent(cursor):''));
+   for(const doc of data.documents||[]){
+    const f=doc.fields;
+    if(+f.level.integerValue!==a.level)continue;
+    const p=f.player.stringValue,row={points:+f.points.integerValue,seconds:+f.seconds.integerValue};
+    if(!best.has(p)||cmp(row,best.get(p))<0)best.set(p,row);
+   }
+   cursor=data.nextPageToken;
+  }while(cursor);
+  if(latest!==a)return;
+  const me=best.get(a.player);
+  const place=1+Array.from(best.values()).filter(v=>cmp(v,me)<0).length;
+  $('rank').textContent='今日同關第 '+place+' 名 ／ '+best.size+' 人 · 最佳 '+me.points+' 分';
+ }catch{if(latest===a)$('rank').textContent='已交卷，稍後再更新排名。'}
+}
+$('refresh').onclick=()=>{if(latest)rank(latest)};
+async function send(){
+ if(!pending||sending)return;
+ const a=pending;sending=true;
+ $('send').hidden=true;$('status').classList.remove('error');$('status').textContent='正在交卷…';
+ try{
+  await submit(a);
+  pending=null;try{sessionStorage.removeItem(savedKey)}catch{}
+  $('status').textContent='✓ 已送達老師的成績板';
+  latest=a;rank(a);
+ }catch{
+  $('status').classList.add('error');$('status').textContent='尚未送達。請保持這一頁開啟，連線後會再試。';
+  $('send').hidden=false;
+ }finally{sending=false}
+}
+$('send').onclick=send;
+window.addEventListener('online',send);
+$('copy').onclick=async()=>{
+ const c=$('code');
+ try{await navigator.clipboard.writeText(c.value);$('copyNote').textContent='已複製，可以交給老師。'}
+ catch{c.focus();c.select();c.setSelectionRange(0,c.value.length);$('copyNote').textContent='請長按成績碼複製，或截圖給老師。'}
+};
+$('advance').onclick=()=>{if(leave())open((level+1)%4)};
+$('again').onclick=()=>{if(leave())open(level)};
+$('switch').onclick=()=>{if(leave()){$('seat').value='';seat='';open(level)}};
+if(room)try{pending=JSON.parse(sessionStorage.getItem(savedKey))}catch{}
+if(pending){result(pending);send()}else open(level);
+</script>
+</body></html>
